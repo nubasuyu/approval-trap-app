@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { collection, addDoc, setDoc, doc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { useRouter } from 'next/navigation';
 
 export default function AdminDashboard() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -13,8 +14,10 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [generatedCode, setGeneratedCode] = useState('');
+  
+  const router = useRouter();
 
-  // Simple password check (Change this password to whatever you want!)
+  // Admin Password (Change this to whatever you prefer)
   const ADMIN_PASSWORD = "he-elegance-2026"; 
 
   const handleLogin = () => {
@@ -33,7 +36,7 @@ export default function AdminDashboard() {
 
   const handleAddParticipant = async () => {
     if (!fullName || !contact) {
-      alert("Please fill in all fields");
+      alert("Please fill in both the Full Name and Contact fields.");
       return;
     }
 
@@ -54,10 +57,9 @@ export default function AdminDashboard() {
       });
 
       // 3. Add the invite code to the 'invite_codes' collection
-      // We use the newCode as the Document ID so it's easy to look up
       await setDoc(doc(db, 'invite_codes', newCode), {
         participantId: participantDocRef.id,
-        isUsed: false,
+        isUsed: false, // Set to false so they can log in multiple times
         createdAt: new Date()
       });
 
@@ -80,15 +82,22 @@ export default function AdminDashboard() {
     return (
       <main className="min-h-screen bg-gradient-to-br from-purple-50 to-white flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-2xl border-t-4 border-purple-600">
-          <h2 className="text-2xl font-bold text-purple-900 mb-6 text-center">Admin Access</h2>
+          <div className="text-center mb-6">
+            <h2 className="text-2xl font-bold text-purple-900">Admin Access</h2>
+            <p className="text-stone-500 text-sm mt-1">HE Elegance Dashboard</p>
+          </div>
+          
           <input 
             type="password" 
             placeholder="Enter admin password"
             value={adminPassword}
             onChange={(e) => setAdminPassword(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
             className="w-full p-3 border border-stone-300 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
-          {authError && <p className="text-red-500 text-sm mb-4">{authError}</p>}
+          
+          {authError && <p className="text-red-500 text-sm mb-4 text-center">{authError}</p>}
+          
           <button 
             onClick={handleLogin}
             className="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 transition"
@@ -105,16 +114,38 @@ export default function AdminDashboard() {
     <main className="min-h-screen bg-gradient-to-br from-purple-50 to-white py-12 px-4">
       <div className="max-w-2xl mx-auto">
         <div className="bg-white p-8 rounded-2xl shadow-xl border-t-4 border-purple-600 mb-6">
-          <div className="flex justify-between items-center mb-8">
-            <h1 className="text-2xl font-bold text-purple-900">Admin Dashboard</h1>
+          
+          {/* Header */}
+          <div className="flex justify-between items-center mb-8 pb-4 border-b border-stone-100">
+            <div>
+              <h1 className="text-2xl font-bold text-purple-900">Admin Dashboard</h1>
+              <p className="text-stone-500 text-sm">Manage participants & reports</p>
+            </div>
             <button 
-              onClick={() => setIsAuthenticated(false)}
-              className="text-sm text-stone-500 hover:text-purple-600"
+              onClick={() => {
+                setIsAuthenticated(false);
+                setAdminPassword('');
+              }}
+              className="text-sm text-stone-500 hover:text-red-600 transition font-medium"
             >
               Logout
             </button>
           </div>
 
+          {/* NEW: Link to Reports Dashboard */}
+          <div className="mb-8">
+            <button 
+              onClick={() => router.push('/admin/reports')}
+              className="w-full bg-green-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-green-700 transition shadow-md flex items-center justify-center gap-2"
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              View All Reports & Export Data
+            </button>
+          </div>
+
+          {/* Add Participant Form */}
           <h2 className="text-xl font-semibold text-stone-800 mb-4">Add New Participant</h2>
           
           <div className="space-y-4">
@@ -151,13 +182,13 @@ export default function AdminDashboard() {
 
           {/* Success Message */}
           {successMessage && (
-            <div className="mt-8 p-6 bg-green-50 border border-green-200 rounded-lg">
-              <p className="text-green-800 font-medium mb-2">{successMessage}</p>
-              <div className="bg-white p-4 rounded border border-green-300 flex justify-between items-center">
+            <div className="mt-8 p-6 bg-green-50 border border-green-200 rounded-lg animate-fade-in">
+              <p className="text-green-800 font-medium mb-3">{successMessage}</p>
+              <div className="bg-white p-4 rounded border border-green-300 flex justify-between items-center shadow-sm">
                 <span className="text-2xl font-bold text-purple-700 tracking-wider">{generatedCode}</span>
                 <button 
                   onClick={() => navigator.clipboard.writeText(generatedCode)}
-                  className="text-sm text-purple-600 hover:text-purple-800 font-medium"
+                  className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg text-sm font-medium hover:bg-purple-200 transition"
                 >
                   Copy Code
                 </button>
@@ -167,17 +198,18 @@ export default function AdminDashboard() {
               </p>
             </div>
           )}
-        </div>
 
-        {/* Quick Guide */}
-        <div className="bg-purple-50 p-6 rounded-xl border border-purple-100">
-          <h3 className="font-bold text-purple-900 mb-2">How it works:</h3>
-          <ul className="text-stone-700 text-sm space-y-1 list-disc ml-4">
-            <li>Enter the participant's name and contact info above.</li>
-            <li>Click "Generate Invite Code" to create a unique code (e.g., HE-4829).</li>
-            <li>Copy the code and send it to the participant via WhatsApp or Email.</li>
-            <li>The code will automatically be marked as "used" once they log in.</li>
-          </ul>
+          {/* Quick Guide */}
+          <div className="mt-8 bg-purple-50 p-6 rounded-xl border border-purple-100">
+            <h3 className="font-bold text-purple-900 mb-3">How it works:</h3>
+            <ul className="text-stone-700 text-sm space-y-2 list-disc ml-4">
+              <li>Enter the participant's name and contact info above.</li>
+              <li>Click <strong>"Generate Invite Code"</strong> to create a unique code (e.g., HE-4829).</li>
+              <li>Copy the code and send it to the participant via WhatsApp or Email.</li>
+              <li>The participant can use this code to log in multiple times to update their workbook.</li>
+              <li>Use the green button above to view completed reports and export data to Excel.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </main>

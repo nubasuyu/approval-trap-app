@@ -1,10 +1,9 @@
 "use client";
 import { useState } from 'react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 
-// 1. Define the types so TypeScript knows exactly what to expect
 interface Question {
   id: string;
   label: string;
@@ -33,7 +32,6 @@ export default function WorkbookPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  // 2. Apply the Step[] type to the array
   const steps: Step[] = [
     {
       title: "Part 1: My Personal Approval Patterns",
@@ -182,8 +180,15 @@ export default function WorkbookPage() {
     const participantId = localStorage.getItem('participantId');
     const fullName = localStorage.getItem('fullName');
     const contact = localStorage.getItem('contact');
+
+    if (!participantId) {
+      alert("Your session has expired. Please enter your code again.");
+      router.push('/');
+      return;
+    }
     
     try {
+      // 1. Save the workbook answers to the 'submissions' collection
       await addDoc(collection(db, 'submissions'), {
         participantId: participantId,
         fullName: fullName,
@@ -192,17 +197,20 @@ export default function WorkbookPage() {
         completedAt: new Date()
       });
       
-      if (participantId) {
-        await updateDoc(doc(db, 'participants', participantId), {
-          completedWorkbook: true,
-          completedAt: new Date()
-        });
-      }
+      // 2. Safely update the participant record using setDoc with merge
+      await setDoc(doc(db, 'participants', participantId), {
+        completedWorkbook: true,
+        completedAt: new Date(),
+        fullName: fullName,
+        contact: contact
+      }, { merge: true });
       
+      // 3. Navigate to the report
       router.push('/report');
-    } catch (error) {
-      console.error("Error saving:", error);
-      alert("Error saving. Please try again.");
+      
+    } catch (error: any) {
+      console.error("Detailed Save Error:", error);
+      alert("Error saving workbook: " + error.message);
       setLoading(false);
     }
   };
@@ -214,7 +222,6 @@ export default function WorkbookPage() {
     <main className="min-h-screen bg-gradient-to-br from-purple-50 to-white py-12 px-4">
       <div className="max-w-3xl mx-auto">
         <div className="bg-white p-8 md:p-12 rounded-2xl shadow-xl border-t-4 border-purple-600 mb-6">
-          {/* Header & Progress */}
           <div className="text-center mb-8">
             <h2 className="text-purple-600 font-bold text-lg mb-1">HE Elegance</h2>
             <h1 className="text-2xl font-bold text-purple-900">The Approval Trap Workbook</h1>
@@ -230,19 +237,16 @@ export default function WorkbookPage() {
             </div>
           </div>
 
-          {/* Step Title */}
           <h2 className="text-2xl font-bold text-purple-900 mb-6 text-center border-b-2 border-purple-100 pb-4">
             {currentStepData.title}
           </h2>
 
-          {/* Intro Text */}
           {currentStepData.introText && (
             <div className="mb-8 p-5 bg-purple-50 border-l-4 border-purple-400 rounded-r-lg">
               <p className="text-stone-700 italic leading-relaxed">{currentStepData.introText}</p>
             </div>
           )}
 
-          {/* Visual Aid (For "What I Can Control" page) */}
           {currentStepData.visualAid && (
             <div className="grid md:grid-cols-2 gap-4 mb-8">
               <div className="bg-green-50 p-5 rounded-lg border border-green-200">
@@ -268,7 +272,6 @@ export default function WorkbookPage() {
             </div>
           )}
 
-          {/* Questions */}
           <div className="space-y-8">
             {currentQuestions.map((q) => (
               <div key={q.id} className="space-y-3">
@@ -332,21 +335,18 @@ export default function WorkbookPage() {
             ))}
           </div>
 
-          {/* Helper Text (Bottom) */}
           {currentStepData.helperText && (
             <div className="mt-8 p-5 bg-amber-50 border-l-4 border-amber-400 rounded-r-lg">
               <p className="text-stone-700 italic leading-relaxed">{currentStepData.helperText}</p>
             </div>
           )}
 
-          {/* Outro Text */}
           {currentStepData.outroText && (
             <div className="mt-8 p-5 bg-stone-50 border-l-4 border-stone-400 rounded-r-lg">
               <p className="text-stone-700 italic leading-relaxed">{currentStepData.outroText}</p>
             </div>
           )}
 
-          {/* Navigation Buttons */}
           <div className="flex justify-between mt-12 pt-6 border-t border-purple-100">
             <button 
               onClick={handleBack} 
@@ -365,7 +365,6 @@ export default function WorkbookPage() {
           </div>
         </div>
 
-        {/* Footer Branding */}
         <div className="text-center pb-8">
           <p className="text-purple-600 font-bold">HE Elegance</p>
           <p className="text-stone-500 text-sm">From knowing better • To living bolder</p>

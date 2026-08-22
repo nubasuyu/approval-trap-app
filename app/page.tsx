@@ -1,6 +1,6 @@
 "use client";
 import { useState } from 'react';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 
@@ -18,10 +18,10 @@ export default function Home() {
     
     try {
       const formattedCode = code.trim().toUpperCase();
-      
       const codeDocRef = doc(db, 'invite_codes', formattedCode);
       const codeDoc = await getDoc(codeDocRef);
 
+      // 1. Check if code exists
       if (!codeDoc.exists()) {
         setError('Invalid invite code. Please check and try again.');
         setLoading(false);
@@ -30,16 +30,10 @@ export default function Home() {
 
       const codeData = codeDoc.data();
 
-      if (codeData.isUsed) {
-        setError('This code has already been used. Please contact the admin for a new code.');
-        setLoading(false);
-        return;
-      }
+      // WE REMOVED THE "isUsed" CHECK. 
+      // The user can now log in as many times as they want with this code.
 
-      // Mark code as used
-      await updateDoc(codeDocRef, { isUsed: true });
-      
-      // Save user details to local storage for the workbook and report
+      // Save user details to local storage
       localStorage.setItem('participantId', codeData.participantId);
       localStorage.setItem('fullName', fullName);
       localStorage.setItem('contact', contact);
@@ -58,7 +52,6 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-purple-50 to-white flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-2xl border-t-4 border-purple-600">
-        {/* Header */}
         <div className="text-center mb-8">
           <h2 className="text-purple-600 font-bold text-lg mb-1">HE Elegance</h2>
           <h1 className="text-3xl font-bold text-purple-900 mb-2">The Approval Trap</h1>
@@ -68,7 +61,6 @@ export default function Home() {
         
         <p className="text-stone-600 mb-6 text-center">Enter your personal invite code to begin your journey.</p>
         
-        {/* Form Fields */}
         <div className="space-y-4">
           <div>
             <label className="block text-stone-700 text-sm font-medium mb-2">Full Name</label>
@@ -104,10 +96,8 @@ export default function Home() {
           </div>
         </div>
         
-        {/* Error Message */}
         {error && <p className="text-red-500 text-sm mt-4 text-center font-medium">{error}</p>}
         
-        {/* Main Action Button */}
         <button 
           onClick={handleEnterCode}
           disabled={loading || !code || !fullName || !contact}
@@ -116,7 +106,6 @@ export default function Home() {
           {loading ? 'Verifying...' : 'Begin Journey'}
         </button>
 
-        {/* Discreet Admin Access Link */}
         <div className="mt-8 text-center border-t border-stone-100 pt-4">
           <button 
             onClick={() => router.push('/admin')}

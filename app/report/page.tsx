@@ -1,269 +1,284 @@
 "use client";
-import { useState } from 'react';
-import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
+import { useState, useEffect } from 'react';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 
-export default function WorkbookPage() {
-  const [currentStep, setCurrentStep] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, any>>({});
-  const [loading, setLoading] = useState(false);
+export default function ReportPage() {
+  const [reportData, setReportData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const steps = [
-    {
-      title: "Part 1: My Personal Approval Patterns",
-      questions: [
-        { id: "care_most_about", label: "I notice that I care most about people's opinions when...", type: "textarea" },
-        { id: "people_who_affect", label: "The people whose opinions affect me most are...", type: "textarea" },
-        { id: "seek_approval_when", label: "I am most likely to seek approval when I am...", type: "checkbox", options: ["Making an important decision", "Trying something new", "Saying no", "Setting a boundary", "Sharing my opinion", "Making a personal or family choice", "Starting something I care about", "Other"] },
-        { id: "situation_seeking", label: "One situation where I often find myself seeking approval is:", type: "textarea" },
-        { id: "if_stopped_worrying", label: "If I stopped worrying about being approved of, one thing I would do differently is:", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 1: My Triggers & Reactions",
-      questions: [
-        { id: "trigger_what_happened", label: "What Happened? (What did the person say or do?)", type: "textarea" },
-        { id: "trigger_immediate_thought", label: "What was my immediate thought?", type: "textarea" },
-        { id: "trigger_what_felt", label: "What did I feel?", type: "checkbox", options: ["Hurt", "Embarrassed", "Discouraged", "Angry", "Guilty", "Anxious", "Confused", "Other"] },
-        { id: "trigger_what_did", label: "What did I do next?", type: "textarea" },
-        { id: "trigger_wish_done", label: "Looking back, what do I wish I had done differently?", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 1: What I Really Fear",
-      questions: [
-        { id: "fear_reaction", label: "The reaction I fear most is...", type: "textarea" },
-        { id: "fear_meaning", label: "What am I afraid their opinion will mean about me?", type: "textarea" },
-        { id: "fear_basis", label: "Is this fear based on something that has actually happened, or something I am imagining might happen?", type: "radio", options: ["Something I fear might happen", "Something that has happened", "A mixture of both"] },
-        { id: "fear_reminder", label: "Reminder to myself: People may misunderstand me. People may disagree with me. But their opinion does not determine my worth or my relationship with Allah.", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 2: The Decision I've Been Avoiding",
-      questions: [
-        { id: "decision_avoiding", label: "The decision I've been avoiding is:", type: "textarea" },
-        { id: "decision_cost", label: "If I continue avoiding this decision for another year, what might it cost me?", type: "textarea" },
-        { id: "decision_possible", label: "If I choose to move forward, what could become possible?", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 2: What I Can Control",
-      questions: [
-        { id: "control_outside", label: "Something I have been trying to control that is actually outside my control:", type: "textarea" },
-        { id: "control_inside", label: "Something within my control that I need to focus on instead:", type: "textarea" },
-        { id: "control_reminder", label: "A reminder for myself: I am responsible for my intention, my choices and my effort. I leave people's opinions and reactions to them.", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 2: My New Response",
-      questions: [
-        { id: "response_situation", label: "The situation:", type: "textarea" },
-        { id: "response_usual", label: "My usual reaction:", type: "textarea" },
-        { id: "response_afraid", label: "What am I usually afraid will happen?", type: "textarea" },
-        { id: "response_how_like", label: "How would I like to respond instead?", type: "textarea" },
-        { id: "response_wise", label: "What would a wise and sincere response look like?", type: "textarea" },
-        { id: "response_remind", label: "What will I remind myself before I respond?", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 3: My Courage Plan",
-      questions: [
-        { id: "courage_area", label: "The area I want to take action in:", type: "textarea" },
-        { id: "courage_fear", label: "What can I do when that fear shows up?", type: "textarea" },
-        { id: "courage_statement", label: "My Courage Statement: I may feel afraid, but I choose to... because...", type: "textarea" },
-        { id: "courage_remind", label: "Before I begin, I will remind myself: Allah knows my intention. Allah sees my effort. I will do my part and leave the outcome to Him.", type: "textarea" }
-      ]
-    },
-    {
-      title: "Part 3: When Someone Disapproves",
-      questions: [
-        { id: "disapprove_situation", label: "A situation I am worried someone may disapprove of:", type: "textarea" },
-        { id: "disapprove_expect", label: "What am I expecting them to say?", type: "textarea" },
-        { id: "disapprove_learn", label: "Before I respond, I will ask myself: Is there something beneficial I need to learn from this?", type: "radio", options: ["Yes", "No", "I'm not sure"] },
-        { id: "disapprove_instead", label: "Instead of reacting immediately, I will:", type: "checkbox", options: ["Pause", "Make du'a", "Seek wise advice", "Respond calmly", "Take time before responding", "Let the matter go"] },
-        { id: "disapprove_say", label: "If I need to respond, I can say:", type: "textarea" },
-        { id: "disapprove_dont", label: "When someone disapproves of me, I do not have to:", type: "checkbox", options: ["Argue", "Over-explain", "Prove myself", "Change my decision immediately", "Carry their words all day"] },
-        { id: "disapprove_can", label: "Instead, I can:", type: "checkbox", options: ["Listen", "Discern", "Respond with wisdom", "Make my decision", "Leave the outcome to Allah"] },
-        { id: "disapprove_new_response", label: "My new response will be:", type: "textarea" }
-      ]
-    },
-    {
-      title: "My Commitment: Allah Over People",
-      questions: [
-        { id: "commitment_check", label: "My Commitments:", type: "checkbox", options: ["Be sincere in my intentions", "Seek Allah's pleasure before people's approval", "Listen to beneficial advice without allowing fear to control me", "Accept that some people may disagree with me", "Stop measuring my worth by people's opinions", "Take courageous steps even when I feel afraid", "Trust Allah with what I cannot control"] },
-        { id: "commitment_choose", label: "So today, I choose to:", type: "textarea" },
-        { id: "commitment_different", label: "One thing I will do differently from today is:", type: "textarea" },
-        { id: "commitment_remember", label: "I want to remember: I don't need everyone to approve of me. I need to know that I am seeking what pleases Allah.", type: "textarea" },
-        { id: "commitment_action", label: "The action I am committed to taking is:", type: "textarea" }
-      ]
-    },
-    {
-      title: "Final Reflection",
-      questions: [
-        { id: "final_discovered", label: "The biggest thing I discovered about myself is:", type: "textarea" },
-        { id: "final_pattern", label: "The pattern I want to change is:", type: "textarea" },
-        { id: "final_fear_remind", label: "When fear returns, I will remind myself:", type: "textarea" },
-        { id: "final_one_word", label: "One word I want to carry with me from this journey:", type: "text" }
-      ]
-    }
-  ];
-
-  const updateAnswer = (id: string, value: any) => {
-    setAnswers(prev => ({ ...prev, [id]: value }));
-  };
-
-  const handleNext = () => {
-    if (currentStep < steps.length - 1) {
-      setCurrentStep(currentStep + 1);
-      window.scrollTo(0, 0);
-    } else {
-      finishWorkbook();
-    }
-  };
-
-  const handleBack = () => {
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-      window.scrollTo(0, 0);
-    }
-  };
-
-  const finishWorkbook = async () => {
-    setLoading(true);
-    const participantId = localStorage.getItem('participantId');
-    const fullName = localStorage.getItem('fullName');
-    const contact = localStorage.getItem('contact');
-    
-    try {
-      // Save submission
-      await addDoc(collection(db, 'submissions'), {
-        participantId: participantId,
-        fullName: fullName,
-        contact: contact,
-        answers: answers,
-        completedAt: new Date()
-      });
+  useEffect(() => {
+    const fetchReport = async () => {
+      const participantId = localStorage.getItem('participantId');
+      const fullName = localStorage.getItem('fullName');
       
-      // Update participant record
-      if (participantId) {
-        await updateDoc(doc(db, 'participants', participantId), {
-          completedWorkbook: true,
-          completedAt: new Date()
-        });
+      if (!participantId) {
+        router.push('/');
+        return;
       }
-      
-      router.push('/report');
-    } catch (error) {
-      console.error("Error saving:", error);
-      alert("Error saving. Please try again.");
-      setLoading(false);
-    }
+
+      try {
+        const q = query(
+          collection(db, 'submissions'),
+          where('participantId', '==', participantId)
+        );
+        
+        const querySnapshot = await getDocs(q);
+        
+        if (!querySnapshot.empty) {
+          const docs = querySnapshot.docs;
+          docs.sort((a, b) => {
+            const timeA = a.data().completedAt?.seconds || 0;
+            const timeB = b.data().completedAt?.seconds || 0;
+            return timeB - timeA; 
+          });
+          
+          const latestDoc = docs[0];
+          
+          setReportData({
+            id: latestDoc.id,
+            ...latestDoc.data(),
+            userFullName: fullName
+          });
+        } else {
+          alert("No completed workbook found for this user.");
+          router.push('/');
+        }
+      } catch (error: any) {
+        console.error("Error fetching report:", error);
+        alert("Error loading report: " + error.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchReport();
+  }, [router]);
+
+  const handlePrint = () => {
+    window.print();
   };
 
-  const currentQuestions = steps[currentStep].questions;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF5FF] flex items-center justify-center">
+        <div className="text-purple-600 text-xl font-medium">Loading your report...</div>
+      </div>
+    );
+  }
+
+  if (!reportData) {
+    return (
+      <div className="min-h-screen bg-[#FAF5FF] flex items-center justify-center">
+        <div className="text-red-600 text-xl font-medium">No report found.</div>
+      </div>
+    );
+  }
+
+  const { answers, userFullName, completedAt } = reportData;
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-purple-50 to-white py-12 px-4">
-      <div className="max-w-3xl mx-auto">
-        <div className="bg-white p-8 rounded-2xl shadow-xl border-t-4 border-purple-600 mb-6">
-          <div className="text-center mb-8">
-            <h2 className="text-purple-600 font-bold text-lg">HE Elegance</h2>
-            <h1 className="text-2xl font-bold text-purple-900">The Approval Trap Workbook</h1>
-          </div>
+    <main className="min-h-screen bg-[#FAF5FF] py-8 px-4">
+      <div className="max-w-4xl mx-auto">
+        
+        {/* User-Friendly Top Navigation (Hidden when printing) */}
+        <div className="no-print mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+          <button 
+            onClick={() => router.push('/')}
+            className="px-5 py-2.5 bg-white border border-purple-200 text-purple-700 rounded-lg font-medium hover:bg-purple-50 transition flex items-center gap-2 shadow-sm"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to Home
+          </button>
           
-          <div className="mb-8">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm font-medium text-purple-600">Step {currentStep + 1} of {steps.length}</span>
-              <span className="text-sm font-medium text-purple-600">{Math.round(((currentStep + 1) / steps.length) * 100)}% Complete</span>
-            </div>
-            <div className="w-full bg-purple-100 rounded-full h-3">
-              <div className="bg-purple-600 h-3 rounded-full transition-all" style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }}></div>
+          <button 
+            onClick={handlePrint}
+            className="px-6 py-2.5 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 transition flex items-center gap-2 shadow-md"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Download / Print Report
+          </button>
+        </div>
+
+        {/* Printable Report Content */}
+        <div className="bg-white p-8 md:p-12 rounded-2xl shadow-xl border-t-4 border-purple-600 print:shadow-none print:border-2">
+          <div className="text-center mb-12 pb-8 border-b-2 border-purple-100">
+            <h2 className="text-purple-600 font-bold text-xl mb-2">HE Elegance</h2>
+            <h1 className="text-3xl md:text-4xl font-bold text-purple-900 mb-3">The Approval Trap</h1>
+            <p className="text-purple-700 font-medium text-lg mb-2">Action Workbook - Completion Report</p>
+            <p className="text-stone-500">From knowing better • To living bolder</p>
+          </div>
+
+          <div className="bg-purple-50 p-6 rounded-lg mb-8">
+            <h3 className="font-bold text-purple-900 mb-3">Participant Information</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <p className="text-stone-600 text-sm">Name</p>
+                <p className="font-semibold text-stone-800 text-lg">{userFullName || 'Not provided'}</p>
+              </div>
+              <div>
+                <p className="text-stone-600 text-sm">Completed On</p>
+                <p className="font-semibold text-stone-800">
+                  {completedAt ? new Date(completedAt.seconds * 1000).toLocaleDateString() : 'N/A'}
+                </p>
+              </div>
             </div>
           </div>
 
-          <h2 className="text-2xl font-bold text-purple-900 mb-6">{steps[currentStep].title}</h2>
-
-          <div className="space-y-6">
-            {currentQuestions.map((q) => (
-              <div key={q.id} className="space-y-2">
-                <label className="block text-stone-700 font-medium">{q.label}</label>
-                
-                {q.type === 'text' && (
-                  <input 
-                    type="text" 
-                    className="w-full p-3 border border-stone-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none"
-                    value={answers[q.id] || ''}
-                    onChange={(e) => updateAnswer(q.id, e.target.value)}
-                  />
-                )}
-                
-                {q.type === 'textarea' && (
-                  <textarea 
-                    className="w-full p-3 border border-stone-300 rounded-lg h-32 focus:ring-2 focus:ring-purple-500 focus:outline-none"
-                    value={answers[q.id] || ''}
-                    onChange={(e) => updateAnswer(q.id, e.target.value)}
-                  />
-                )}
-
-                {q.type === 'checkbox' && (
-                  <div className="space-y-3">
-                    {q.options?.map(opt => (
-                      <label key={opt} className="flex items-center space-x-3 cursor-pointer p-3 border border-stone-200 rounded-lg hover:bg-purple-50">
-                        <input 
-                          type="checkbox" 
-                          className="form-checkbox h-5 w-5 text-purple-600"
-                          checked={(answers[q.id] || []).includes(opt)}
-                          onChange={(e) => {
-                            const current = answers[q.id] || [];
-                            updateAnswer(q.id, e.target.checked ? [...current, opt] : current.filter((i: string) => i !== opt));
-                          }}
-                        />
-                        <span className="text-stone-700">{opt}</span>
-                      </label>
-                    ))}
+          <div className="space-y-8">
+            {/* Part 1 */}
+            <section>
+              <h3 className="text-2xl font-bold text-purple-900 mb-6 pb-2 border-b border-purple-200">Part 1: Look Within</h3>
+              <div className="space-y-6">
+                {answers.care_most_about && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">I notice that I care most about people's opinions when...</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.care_most_about}</p>
                   </div>
                 )}
-
-                {q.type === 'radio' && (
-                  <div className="space-y-3">
-                    {q.options?.map(opt => (
-                      <label key={opt} className="flex items-center space-x-3 cursor-pointer p-3 border border-stone-200 rounded-lg hover:bg-purple-50">
-                        <input 
-                          type="radio" 
-                          name={q.id}
-                          className="form-radio h-5 w-5 text-purple-600"
-                          checked={answers[q.id] === opt}
-                          onChange={() => updateAnswer(q.id, opt)}
-                        />
-                        <span className="text-stone-700">{opt}</span>
-                      </label>
-                    ))}
+                {answers.people_who_affect && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">The people whose opinions affect me most are...</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.people_who_affect}</p>
+                  </div>
+                )}
+                {answers.seek_approval_when && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-2">I am most likely to seek approval when I am...</p>
+                    <div className="flex flex-wrap gap-2">
+                      {answers.seek_approval_when.map((item: string, idx: number) => (
+                        <span key={idx} className="bg-purple-100 text-purple-800 px-3 py-1.5 rounded-full text-sm font-medium">{item}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {answers.fear_reaction && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">The reaction I fear most is...</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.fear_reaction}</p>
                   </div>
                 )}
               </div>
-            ))}
+            </section>
+
+            {/* Part 2 */}
+            <section>
+              <h3 className="text-2xl font-bold text-purple-900 mb-6 pb-2 border-b border-purple-200">Part 2: Make the Shift</h3>
+              <div className="space-y-6">
+                {answers.decision_avoiding && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">The decision I've been avoiding is:</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.decision_avoiding}</p>
+                  </div>
+                )}
+                {answers.control_inside && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">Something within my control that I need to focus on instead:</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.control_inside}</p>
+                  </div>
+                )}
+                {answers.response_how_like && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">How would I like to respond instead?</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.response_how_like}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Part 3 */}
+            <section>
+              <h3 className="text-2xl font-bold text-purple-900 mb-6 pb-2 border-b border-purple-200">Part 3: Take Action</h3>
+              <div className="space-y-6">
+                {answers.courage_statement && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">My Courage Statement</p>
+                    <p className="text-stone-800 bg-purple-50 p-5 rounded-lg border-l-4 border-purple-600 italic text-lg">{answers.courage_statement}</p>
+                  </div>
+                )}
+                {answers.disapprove_new_response && (
+                  <div className="mb-4">
+                    <p className="text-stone-600 text-sm font-medium mb-1">My new response will be:</p>
+                    <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.disapprove_new_response}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Commitment */}
+            <section>
+              <h3 className="text-2xl font-bold text-purple-900 mb-6 pb-2 border-b border-purple-200">My Commitment</h3>
+              {answers.commitment_check && (
+                <div className="mb-6">
+                  <p className="text-stone-600 text-sm font-medium mb-3">My Commitments:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {answers.commitment_check.map((item: string, idx: number) => (
+                      <span key={idx} className="bg-purple-600 text-white px-3 py-1.5 rounded-full text-sm font-medium">{item}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {answers.commitment_action && (
+                <div className="mb-4">
+                  <p className="text-stone-600 text-sm font-medium mb-1">The action I am committed to taking is:</p>
+                  <p className="text-stone-800 bg-purple-50 p-5 rounded-lg border border-purple-200 font-semibold text-lg">{answers.commitment_action}</p>
+                </div>
+              )}
+            </section>
+
+            {/* Final Reflection */}
+            <section>
+              <h3 className="text-2xl font-bold text-purple-900 mb-6 pb-2 border-b border-purple-200">Final Reflection</h3>
+              {answers.final_discovered && (
+                <div className="mb-4">
+                  <p className="text-stone-600 text-sm font-medium mb-1">The biggest thing I discovered about myself is:</p>
+                  <p className="text-stone-800 bg-stone-50 p-4 rounded-lg border border-stone-100">{answers.final_discovered}</p>
+                </div>
+              )}
+              {answers.final_one_word && (
+                <div className="mb-4 text-center mt-8">
+                  <p className="text-stone-600 text-sm font-medium mb-2">One word I want to carry with me from this journey:</p>
+                  <p className="text-3xl font-bold text-purple-700 mt-2">"{answers.final_one_word}"</p>
+                </div>
+              )}
+            </section>
           </div>
 
-          <div className="flex justify-between mt-10">
-            <button 
-              onClick={handleBack} 
-              disabled={currentStep === 0}
-              className="px-6 py-3 border-2 border-purple-600 text-purple-600 font-medium rounded-lg disabled:opacity-50 hover:bg-purple-50 transition"
-            >
-              Back
-            </button>
-            <button 
-              onClick={handleNext}
-              disabled={loading}
-              className="px-8 py-3 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 disabled:opacity-50 transition"
-            >
-              {loading ? 'Saving...' : currentStep === steps.length - 1 ? 'Finish & Get Report' : 'Next'}
-            </button>
+          {/* Du'a Section */}
+          <div className="mt-12 p-8 bg-gradient-to-r from-purple-50 to-purple-100 rounded-xl border-2 border-purple-200">
+            <h3 className="font-bold text-purple-900 mb-4 text-center text-xl">A Du'a for Courage & Sincerity</h3>
+            <p className="text-stone-700 text-center italic text-lg leading-relaxed">
+              "Yā Allah, Help me seek Your pleasure above the approval of people. Give me courage when I am afraid, 
+              wisdom when I am uncertain, and sincerity in my intentions. Help me trust You, take the right steps, 
+              and leave what I cannot control to You. Make me firm upon what pleases You and content with Your guidance. Āmīn."
+            </p>
+          </div>
+
+          {/* Footer */}
+          <div className="mt-12 pt-8 border-t-2 border-purple-100 text-center">
+            <p className="text-purple-600 font-bold text-lg">HE Elegance</p>
+            <p className="text-stone-500 text-sm mt-1">The Approval Trap Action Workbook</p>
+            <p className="text-stone-400 text-xs mt-4">© 2026 HE Elegance. All rights reserved.</p>
           </div>
         </div>
       </div>
+
+      {/* Print Styles */}
+      <style jsx global>{`
+        @media print {
+          .no-print { display: none !important; }
+          body { background: white !important; }
+          .print\\:shadow-none { box-shadow: none !important; }
+          .print\\:border-2 { border-width: 2px !important; }
+          @page { margin: 0.5in; }
+        }
+      `}</style>
     </main>
   );
 }
