@@ -4,14 +4,37 @@ import { collection, addDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 
+// 1. Define the types so TypeScript knows exactly what to expect
+interface Question {
+  id: string;
+  label: string;
+  type: 'text' | 'textarea' | 'checkbox' | 'radio';
+  options?: string[];
+  placeholder?: string;
+}
+
+interface Step {
+  title: string;
+  introText?: string;
+  outroText?: string;
+  helperText?: string;
+  visualAid?: {
+    leftTitle: string;
+    leftItems: string[];
+    rightTitle: string;
+    rightItems: string[];
+  };
+  questions: Question[];
+}
+
 export default function WorkbookPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  // COMPLETE WORKBOOK DATA - Every text, helper, and question from the PDF
-  const steps = [
+  // 2. Apply the Step[] type to the array
+  const steps: Step[] = [
     {
       title: "Part 1: My Personal Approval Patterns",
       introText: "Before you can change a pattern, you need to notice it. Think about your everyday life — not the version of yourself you wish you were, but the version you are right now. Complete the sentences honestly.",
